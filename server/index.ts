@@ -39,7 +39,9 @@ export const queueJobStatuses = [
 ] as const satisfies readonly JobType[];
 
 export type QueueJobStatus = (typeof queueJobStatuses)[number];
+
 export type RetryableJobState = "failed" | "completed";
+
 export type CleanableJobStatus =
   | "completed"
   | "failed"
@@ -53,6 +55,10 @@ export type JobCounts = QueueRef & {
 };
 
 export type QueueInfo = JobCounts | RabbitQueueInfo;
+
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+type JsonObject = { [key: string]: JsonValue };
 
 export type QueueJobSummary = {
   id: string;
@@ -121,7 +127,9 @@ class RedisConnection {
       prefix: queueRef.prefix,
       skipMetasUpdate: true,
     });
+
     this.queues.set(key, queue);
+
     return queue;
   }
 
@@ -139,12 +147,14 @@ class RedisConnection {
     const currentKeys = new Set(
       queueRefs.map((queueRef) => this.getQueueKey(queueRef)),
     );
+
     const staleQueues = [...this.queues.entries()].filter(
       ([key]) => !currentKeys.has(key),
     );
 
     const queuesToClose = staleQueues.map(([key, queue]) => {
       this.queues.delete(key);
+
       return queue;
     });
 
@@ -155,6 +165,7 @@ class RedisConnection {
     if (this.connection) await this.disconnect();
 
     const rawClient = new RedisClient(url);
+
     const connection = createBunRedisClient(rawClient, {
       lazyConnect: true,
     });
@@ -177,6 +188,7 @@ class RedisConnection {
       this.connection = null;
       this.isConnected = false;
     }
+
     console.log("Disconnected");
   }
 
@@ -235,9 +247,16 @@ class RedisConnection {
       ...queueJobStatuses,
     );
 
-    return Object.fromEntries(
-      queueJobStatuses.map((status) => [status, counts[status] ?? 0]),
-    ) as Record<QueueJobStatus, number>;
+    return {
+      completed: counts.completed ?? 0,
+      failed: counts.failed ?? 0,
+      delayed: counts.delayed ?? 0,
+      active: counts.active ?? 0,
+      wait: counts.wait ?? 0,
+      "waiting-children": counts["waiting-children"] ?? 0,
+      prioritized: counts.prioritized ?? 0,
+      repeat: counts.repeat ?? 0,
+    } satisfies Record<QueueJobStatus, number>;
   }
 
   async getQueueInfo(queueRef: QueueRef): Promise<JobCounts> {
@@ -245,6 +264,7 @@ class RedisConnection {
       this.getQueueMeta(queueRef),
       this.getQueueJobCounts(queueRef),
     ]);
+
     return { ...queueRef, meta, counts };
   }
 
@@ -280,6 +300,7 @@ class RedisConnection {
 
       for (const job of batch) {
         const id = job.id ?? "(no id)";
+
         const matches =
           id.toLowerCase().includes(normalizedQuery) ||
           job.name.toLowerCase().includes(normalizedQuery);
@@ -338,6 +359,7 @@ class RedisConnection {
     pageEnd: number,
   ) {
     let statusStart = 0;
+
     const jobsByStatus = await Promise.all(
       statuses.map(async (status) => {
         const statusCount = counts[status] ?? 0;
@@ -348,6 +370,7 @@ class RedisConnection {
         if (start > end) return [];
 
         const jobs = await queue.getJobs([status], start, end, true);
+
         return jobs.map(
           (job): QueueJobSummary => ({
             id: job.id ?? "(no id)",
@@ -377,14 +400,18 @@ class RedisConnection {
     this.validateJobsPage(page, pageSize);
 
     const queue = this.getQueue(queueRef);
+
     const statuses: QueueJobStatus[] = status
       ? [status]
       : [...queueJobStatuses];
+
     const counts = await queue.getJobCounts(...statuses);
+
     const unfilteredTotal = statuses.reduce(
       (sum, currentStatus) => sum + (counts[currentStatus] ?? 0),
       0,
     );
+
     const pageStart = (page - 1) * pageSize;
     const pageEnd = pageStart + pageSize;
     const query = searchQuery.trim();
@@ -491,7 +518,7 @@ class RedisConnection {
     } satisfies QueueJobDetails;
   }
 
-  async addQueueJob(queueRef: QueueRef, name: string, data: unknown) {
+  async addQueueJob<Data>(queueRef: QueueRef, name: string, data: Data) {
     const job = await this.getQueue(queueRef).add(name, data);
 
     return {
@@ -566,31 +593,42 @@ class RedisConnection {
 
 export const redisConnection = new RedisConnection();
 
-type RabbitQueuePage = {
-  items: unknown[];
-  page_count?: unknown;
-};
+function isJsonObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-function rabbitQueueInfo(value: unknown): RabbitQueueInfo {
-  if (!value || typeof value !== "object") {
+function isString(value: JsonValue | undefined): value is string {
+  return typeof value === "string";
+}
+
+function isFiniteNumber(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function rabbitQueueInfo(value: JsonValue): RabbitQueueInfo {
+  if (!isJsonObject(value)) {
     throw new Error("RabbitMQ returned an invalid queue.");
   }
 
-  const queue = value as Record<string, unknown>;
-  if (typeof queue.name !== "string" || typeof queue.vhost !== "string") {
+  const name = value.name;
+  const vhost = value.vhost;
+
+  if (!isString(name) || !isString(vhost)) {
     throw new Error("RabbitMQ returned an invalid queue.");
   }
-  const count = (field: string) =>
-    typeof queue[field] === "number" && Number.isFinite(queue[field])
-      ? queue[field]
-      : 0;
+
+  const count = (field: string) => {
+    const countValue = value[field];
+
+    return isFiniteNumber(countValue) ? countValue : 0;
+  };
 
   return {
     backend: "rabbitmq",
-    name: queue.name,
-    vhost: queue.vhost,
-    state: typeof queue.state === "string" ? queue.state : "unknown",
-    durable: queue.durable === true,
+    name,
+    vhost,
+    state: isString(value.state) ? value.state : "unknown",
+    durable: value.durable === true,
     consumers: count("consumers"),
     counts: {
       total: count("messages"),
@@ -607,11 +645,12 @@ export class RabbitConnection {
 
   constructor(private fetcher: typeof fetch = fetch) {}
 
-  private async request(path: string) {
+  private async request(path: string): Promise<JsonValue> {
     if (!this.baseUrl) throw new Error("Connect to RabbitMQ first.");
 
     const basePath = this.baseUrl.pathname.replace(/\/$/, "");
     const url = new URL(`${basePath}/api/${path}`, this.baseUrl);
+
     const response = await this.fetcher(url, {
       headers: this.authorization
         ? { Authorization: this.authorization }
@@ -624,7 +663,7 @@ export class RabbitConnection {
       );
     }
 
-    return response.json() as Promise<unknown>;
+    return response.json();
   }
 
   async connect(value: string) {
@@ -661,7 +700,7 @@ export class RabbitConnection {
   }
 
   async getQueues(): Promise<RabbitQueueInfo[]> {
-    const queues: unknown[] = [];
+    const queues: JsonValue[] = [];
     let page = 1;
     let pageCount = 1;
 
@@ -675,20 +714,17 @@ export class RabbitConnection {
         break;
       }
 
-      if (!result || typeof result !== "object" || !("items" in result)) {
+      if (!isJsonObject(result) || !Array.isArray(result.items)) {
         throw new Error("RabbitMQ returned an invalid queue list.");
       }
 
-      const queuePage = result as RabbitQueuePage;
-      if (!Array.isArray(queuePage.items)) {
-        throw new Error("RabbitMQ returned an invalid queue list.");
-      }
-      queues.push(...queuePage.items);
+      queues.push(...result.items);
+      const queuePageCount = result.page_count;
       pageCount =
-        typeof queuePage.page_count === "number" &&
-        Number.isInteger(queuePage.page_count) &&
-        queuePage.page_count >= page
-          ? queuePage.page_count
+        isFiniteNumber(queuePageCount) &&
+        Number.isInteger(queuePageCount) &&
+        queuePageCount >= page
+          ? queuePageCount
           : page;
       page += 1;
     } while (page <= pageCount);
@@ -738,6 +774,7 @@ class QueueConnection {
 
   async getQueues(): Promise<QueueInfo[]> {
     if (!this.active) throw new Error("Connect to a queue backend first.");
+
     return this.active.getQueues();
   }
 }

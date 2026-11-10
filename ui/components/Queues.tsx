@@ -22,13 +22,17 @@ function getMessageColor(message: string) {
 
 export function Queues() {
   const [searchQuery, setSearchQuery] = useState("");
+
   const {
     state: { queues, pendingOperation, message },
     actions: { fetchQueues, fetchJobs, setQueuePaused },
   } = useQueueInspect();
+
   const changingQueueStatus =
     pendingOperation?.type === "queueStatus" ? pendingOperation.queue : null;
+
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+
   const filteredQueues = normalizedSearchQuery
     ? queues.filter((queue) =>
         queue.name.toLowerCase().includes(normalizedSearchQuery),
@@ -166,6 +170,7 @@ function BullQueueCard({
             justifyContent="center"
             onMouseDown={(event) => {
               event.stopPropagation();
+
               if (changingQueueStatus) return;
               void setQueuePaused({ backend, name, prefix }, !meta.paused);
             }}

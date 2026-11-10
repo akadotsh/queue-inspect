@@ -5,6 +5,7 @@ import { useQueueInspect } from "../provider";
 export function AddJob() {
   const [focusedField, setFocusedField] = useState<"name" | "data">("name");
   const dataInputRef = useRef<TextareaRenderable>(null);
+
   const {
     state: {
       selectedQueue,

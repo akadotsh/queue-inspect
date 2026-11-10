@@ -4,6 +4,7 @@ import { reduceQueueState } from "./reducers/queues";
 import type { AppAction, AppState } from "./state";
 
 export { createInitialState } from "./state";
+
 export type { AppAction, AppState } from "./state";
 
 export function reducer(state: AppState, action: AppAction): AppState {

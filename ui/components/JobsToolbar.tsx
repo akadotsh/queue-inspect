@@ -39,11 +39,13 @@ type ToolbarProps = {
 
 function getQueueStatus(queueInfo: JobCounts | undefined) {
   if (!queueInfo) return "unknown";
+
   return queueInfo.meta.paused ? "paused" : "running";
 }
 
 function getQueueInfoHeight(isEditing: boolean, hasError: boolean) {
   if (!isEditing) return 15;
+
   return hasError ? 19 : 17;
 }
 
@@ -51,6 +53,7 @@ function QueueInfoPopover({ isOpen }: { isOpen: boolean }) {
   const [isEditing, setIsEditing] = useState(false);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
+
   const {
     state: { queues, selectedQueue, pollingIntervalMs },
     actions: { setPollingInterval },
@@ -82,6 +85,7 @@ function QueueInfoPopover({ isOpen }: { isOpen: boolean }) {
 
     if (!Number.isInteger(intervalMs) || intervalMs <= 0) {
       setError("Enter a positive whole number of milliseconds.");
+
       return;
     }
 
@@ -300,6 +304,7 @@ function StatusFilter({
         >
           {statusFilterOptions.map((option) => {
             const isSelected = jobsStatusFilter === option.value;
+
             return (
               <box
                 key={option.label}
@@ -348,14 +353,17 @@ function QueueDialogs({
   const [rateLimitDuration, setRateLimitDuration] = useState("");
   const [rateLimitError, setRateLimitError] = useState("");
   const [isCleanOpen, setIsCleanOpen] = useState(false);
+
   const [cleanStatus, setCleanStatus] =
     useState<CleanableJobStatus>("completed");
+
   const [cleanGraceMs, setCleanGraceMs] = useState("86400000");
   const [cleanLimit, setCleanLimit] = useState("1000");
   const [cleanError, setCleanError] = useState("");
   const [isDrainOpen, setIsDrainOpen] = useState(false);
   const [isRetryOpen, setIsRetryOpen] = useState(false);
   const [isObliterateOpen, setIsObliterateOpen] = useState(false);
+
   const {
     state: { selectedQueue, pendingOperation },
     actions: {
@@ -367,6 +375,7 @@ function QueueDialogs({
       obliterateQueue,
     },
   } = useQueueInspect();
+
   const isSettingQueueConcurrency = pendingOperation?.type === "setConcurrency";
   const isRateLimitingQueue = pendingOperation?.type === "rateLimit";
   const isCleaningJobs = pendingOperation?.type === "cleanJobs";
@@ -379,10 +388,13 @@ function QueueDialogs({
   const confirmConcurrency = async () => {
     if (isSettingQueueConcurrency) return;
     const value = Number(concurrency);
+
     if (!Number.isInteger(value) || value <= 0) {
       setConcurrencyError("Enter a positive whole number.");
+
       return;
     }
+
     setConcurrencyError("");
     await setQueueConcurrency(value);
     setIsConcurrencyOpen(false);
@@ -391,10 +403,13 @@ function QueueDialogs({
   const confirmRateLimit = async () => {
     if (isRateLimitingQueue) return;
     const value = Number(rateLimitDuration);
+
     if (!Number.isInteger(value) || value <= 0) {
       setRateLimitError("Enter a positive whole number of milliseconds.");
+
       return;
     }
+
     setRateLimitError("");
     await rateLimitQueue(value);
     setIsRateLimitOpen(false);
@@ -404,14 +419,19 @@ function QueueDialogs({
     if (isCleaningJobs) return;
     const graceMs = Number(cleanGraceMs);
     const limit = Number(cleanLimit);
+
     if (!Number.isInteger(graceMs) || graceMs < 0) {
       setCleanError("Minimum age must be a non-negative whole number.");
+
       return;
     }
+
     if (!Number.isInteger(limit) || limit <= 0) {
       setCleanError("Maximum jobs must be a positive whole number.");
+
       return;
     }
+
     setCleanError("");
     await cleanJobs(cleanStatus, graceMs, limit);
     setIsCleanOpen(false);
@@ -550,6 +570,7 @@ function QueueOptions({
     state: { queues, selectedQueue, pendingOperation },
     actions: { setQueuePaused },
   } = useQueueInspect();
+
   const changingQueueStatus =
     pendingOperation?.type === "queueStatus" ? pendingOperation.queue : null;
 
@@ -561,7 +582,9 @@ function QueueOptions({
       queue.name === selectedQueue.name &&
       queue.prefix === selectedQueue.prefix,
   );
+
   const isPaused = queueInfo?.meta.paused ?? false;
+
   const select = (action: () => void) => {
     setIsOpen(false);
     action();

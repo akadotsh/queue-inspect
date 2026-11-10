@@ -13,7 +13,7 @@ const jsonSyntaxStyle = SyntaxStyle.fromStyles({
   punctuation: { fg: "#8290AA" },
 });
 
-function formatJson(value: unknown) {
+function formatJson<Value>(value: Value) {
   try {
     return JSON.stringify(value, null, 2) ?? "null";
   } catch {
@@ -87,6 +87,7 @@ export function JobDetailsModal() {
         .map((log, index) => `[${index + 1}] ${log}`)
         .join("\n")
     : "No logs recorded.";
+
   const error = selectedJobDetails
     ? [
         selectedJobDetails.failedReason ?? "No failure recorded.",

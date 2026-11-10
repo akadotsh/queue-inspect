@@ -27,6 +27,7 @@ export function isSameQueue(
 
 export function jobMatchesSearch(job: QueueJobSummary, searchQuery: string) {
   const query = searchQuery.toLowerCase();
+
   return (
     !query ||
     job.id.toLowerCase().includes(query) ||

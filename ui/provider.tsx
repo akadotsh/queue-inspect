@@ -68,6 +68,7 @@ type QueueInspectContextValue = {
 const QueueInspectContext = createContext<QueueInspectContextValue | null>(
   null,
 );
+
 const JOBS_PAGE_SIZE = 10;
 
 type PollSelection = {
@@ -88,6 +89,7 @@ async function refreshQueuesAndJobs(
   dispatch({ type: "queuesRefreshed", queues });
 
   const { selectedQueue } = selection;
+
   if (!selectedQueue) return;
 
   const queueStillExists = queues.some(
@@ -99,6 +101,7 @@ async function refreshQueuesAndJobs(
 
   if (!queueStillExists) {
     dispatch({ type: "selectedQueueMissing", queue: selectedQueue });
+
     return;
   }
 
@@ -120,6 +123,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
     queueConnection.isConnected,
     createInitialState,
   );
+
   const {
     connectionUrl,
     pollingIntervalMs,
@@ -133,6 +137,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
     pendingOperation,
     isConnected,
   } = state;
+
   const getCurrentJobs = (queue: QueueRef) =>
     redisConnection.getQueueJobs(
       queue,
@@ -205,6 +210,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
         type: "messageSet",
         message: "Please enter a connection URL.",
       });
+
       return;
     }
 
@@ -252,6 +258,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
         status,
         query,
       );
+
       dispatch({ type: "jobsLoaded", queue, result });
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Unknown error";
@@ -288,6 +295,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
     if (!selectedQueue || jobsPage <= 1 || pendingOperation) {
       return;
     }
+
     await fetchJobs(
       selectedQueue,
       jobsPage - 1,
@@ -300,6 +308,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
     if (!selectedQueue || !hasNextJobsPage || pendingOperation) {
       return;
     }
+
     await fetchJobs(
       selectedQueue,
       jobsPage + 1,
@@ -385,6 +394,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
 
     if (!name) {
       dispatch({ type: "jobAddFailed", message: "Enter a job name." });
+
       return;
     }
 
@@ -397,6 +407,7 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
         type: "jobAddFailed",
         message: "Job data must be valid JSON.",
       });
+
       return;
     }
 
@@ -495,10 +506,12 @@ export function QueueInspectProvider({ children }: PropsWithChildren) {
         limit,
         status,
       );
+
       const [result, queueInfo] = await Promise.all([
         getCurrentJobs(queue),
         redisConnection.getQueueInfo(queue),
       ]);
+
       dispatch({
         type: "queueCleaned",
         queue,
