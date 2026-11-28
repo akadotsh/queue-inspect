@@ -1,6 +1,6 @@
 {
   "name": "queue-inspect",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A terminal interface for inspecting BullMQ and RabbitMQ queues.",
   "type": "module",
   "main": "ui/index.tsx",
