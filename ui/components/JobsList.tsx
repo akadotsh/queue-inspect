@@ -24,16 +24,18 @@ const jsonSyntaxStyle = SyntaxStyle.fromStyles({
   punctuation: { fg: "#8290AA" },
 });
 
-function formatJobData(data: unknown) {
+function formatJobData<Data>(data: Data) {
   return JSON.stringify(data, null, 2) ?? "null";
 }
 
 export function JobSearch() {
   const [jobSearchInput, setJobSearchInput] = useState("");
+
   const {
     state: { jobsSearchQuery, pendingOperation },
     actions: { searchJobs },
   } = useQueueInspect();
+
   const isLoadingJobs = pendingOperation?.type === "jobs";
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function JobSearch() {
     if (query === jobsSearchQuery || isLoadingJobs) return;
 
     const timeout = setTimeout(() => void searchJobs(query), 300);
+
     return () => clearTimeout(timeout);
   }, [isLoadingJobs, jobSearchInput, jobsSearchQuery, searchJobs]);
 
@@ -98,12 +101,16 @@ function JobCard({ job, onSelect }: JobCardProps) {
     state: { pendingOperation },
     actions: { deleteJob, retryJob, openJobDetails },
   } = useQueueInspect();
+
   const json = formatJobData(job.data);
   const jsonHeight = json.split("\n").length;
+
   const isDeleting =
     pendingOperation?.type === "deleteJob" && pendingOperation.jobId === job.id;
+
   const isRetrying =
     pendingOperation?.type === "retryJob" && pendingOperation.jobId === job.id;
+
   const canRetry = job.status === "failed" || job.status === "completed";
 
   const selectJob = () => {
@@ -145,6 +152,7 @@ function JobCard({ job, onSelect }: JobCardProps) {
             justifyContent="center"
             onMouseDown={(event) => {
               event.stopPropagation();
+
               if (canRetry) void retryJob(job.id);
             }}
           >
@@ -199,6 +207,7 @@ export function JobResults({ onSelectJob }: { onSelectJob: () => void }) {
   const {
     state: { jobs, pendingOperation },
   } = useQueueInspect();
+
   const isLoadingJobs = pendingOperation?.type === "jobs";
 
   if (isLoadingJobs && jobs.length === 0) {
@@ -239,6 +248,7 @@ export function JobsPagination() {
     state: { jobsPage, hasNextJobsPage, pendingOperation },
     actions: { showPreviousJobsPage, showNextJobsPage },
   } = useQueueInspect();
+
   const isLoadingJobs = pendingOperation?.type === "jobs";
   const canShowPreviousPage = jobsPage > 1 && !isLoadingJobs;
   const canShowNextPage = hasNextJobsPage && !isLoadingJobs;

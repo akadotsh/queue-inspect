@@ -13,6 +13,7 @@ export function Jobs() {
   const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
   const [isQueueOptionsOpen, setIsQueueOptionsOpen] = useState(false);
   const [isQueueInfoOpen, setIsQueueInfoOpen] = useState(false);
+
   const {
     state: { selectedQueue },
   } = useQueueInspect();

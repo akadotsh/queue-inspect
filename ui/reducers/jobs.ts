@@ -17,6 +17,7 @@ function reduceJobListState(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case "jobsLoading": {
       const sameQueue = isSameQueue(state.selectedQueue, action.queue);
+
       return {
         ...state,
         selectedQueue: action.queue,
@@ -33,8 +34,10 @@ function reduceJobListState(state: AppState, action: AppAction): AppState {
         newJobData: "{}",
       };
     }
+
     case "jobsLoaded":
       if (!isCurrentJobsRequest(state, action)) return state;
+
       return {
         ...state,
         ...jobsPageState(action.result),
@@ -42,6 +45,7 @@ function reduceJobListState(state: AppState, action: AppAction): AppState {
       };
     case "jobsRefreshed":
       if (!isCurrentJobsRequest(state, action)) return state;
+
       return {
         ...state,
         ...jobsPageState(action.result),
@@ -55,6 +59,7 @@ function reduceJobListState(state: AppState, action: AppAction): AppState {
       ) {
         return state;
       }
+
       return {
         ...state,
         jobs: [],
@@ -94,6 +99,7 @@ function reduceJobMutationState(state: AppState, action: AppAction): AppState {
       ) {
         return state;
       }
+
       return { ...state, pendingOperation: null, jobsMessage: action.message };
     case "jobRetryStarted":
       return {
@@ -109,6 +115,7 @@ function reduceJobMutationState(state: AppState, action: AppAction): AppState {
       ) {
         return state;
       }
+
       return {
         ...state,
         ...jobsPageState(action.result),
@@ -122,6 +129,7 @@ function reduceJobMutationState(state: AppState, action: AppAction): AppState {
       ) {
         return state;
       }
+
       return { ...state, pendingOperation: null, jobsMessage: action.message };
     default:
       return state;
@@ -140,6 +148,7 @@ function reduceJobDetailsState(state: AppState, action: AppAction): AppState {
       };
     case "jobDetailsLoaded":
       if (state.selectedJobId !== action.jobId) return state;
+
       return {
         ...state,
         selectedJobDetails: action.details,
@@ -147,6 +156,7 @@ function reduceJobDetailsState(state: AppState, action: AppAction): AppState {
       };
     case "jobDetailsFailed":
       if (state.selectedJobId !== action.jobId) return state;
+
       return {
         ...state,
         pendingOperation: null,
@@ -177,6 +187,7 @@ function reduceAddJobState(state: AppState, action: AppAction): AppState {
       };
     case "addJobScreenClosed":
       if (state.pendingOperation?.type === "addJob") return state;
+
       return {
         ...state,
         isAddJobScreenOpen: false,
@@ -199,6 +210,7 @@ function reduceAddJobState(state: AppState, action: AppAction): AppState {
         (state.jobsStatusFilter === null ||
           state.jobsStatusFilter === action.job.status) &&
         jobMatchesSearch(action.job, state.jobsSearchQuery);
+
       return {
         ...state,
         jobsTotal: matchesCurrentView ? state.jobsTotal + 1 : state.jobsTotal,
@@ -209,6 +221,7 @@ function reduceAddJobState(state: AppState, action: AppAction): AppState {
         jobsMessage: `Added job "${action.job.name}".`,
       };
     }
+
     case "jobAddFailed":
       return { ...state, pendingOperation: null, jobsMessage: action.message };
     default:

@@ -24,6 +24,7 @@ const main = new BoxRenderable(renderer, {
 });
 
 renderer.root.add(main);
+
 createRoot(renderer).render(
   <QueueInspectProvider>
     <App />

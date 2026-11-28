@@ -44,6 +44,7 @@ function reduceQueueSelectionState(
       return { ...state, message: action.message };
     case "selectedQueueMissing":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...resetQueueView(state),
         message: `Queue "${action.queue.name}" is no longer available.`,
@@ -68,6 +69,7 @@ function reduceQueueJobOperations(
       };
     case "queueDrained":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...state,
         ...jobsPageState(action.result),
@@ -84,6 +86,7 @@ function reduceQueueJobOperations(
       };
     case "queueCleaned":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...state,
         queues: state.queues.map((queue) =>
@@ -103,6 +106,7 @@ function reduceQueueJobOperations(
       };
     case "jobsRetried":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...state,
         ...jobsPageState(action.result),
@@ -135,6 +139,7 @@ function reduceQueueSettingsState(
       ) {
         return state;
       }
+
       return {
         ...state,
         queues: state.queues.map((queue) =>
@@ -151,6 +156,7 @@ function reduceQueueSettingsState(
       ) {
         return state;
       }
+
       return {
         ...state,
         pendingOperation: null,
@@ -165,6 +171,7 @@ function reduceQueueSettingsState(
       };
     case "queueConcurrencySet":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...state,
         queues: state.queues.map((queue) =>
@@ -187,6 +194,7 @@ function reduceQueueSettingsState(
       };
     case "queueRateLimited":
       if (!isSameQueue(state.selectedQueue, action.queue)) return state;
+
       return {
         ...state,
         pendingOperation: null,

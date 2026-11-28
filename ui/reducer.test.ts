@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { JobCounts, QueueJobsPage, QueueRef } from "../server/index";
 import { createInitialState, reducer } from "./reducer";
 
-const queue: QueueRef = { name: "emails", prefix: "bull" };
+const queue: QueueRef = { backend: "bullmq", name: "emails", prefix: "bull" };
 
 function createQueueInfo(concurrency?: number): JobCounts {
   return {
@@ -71,6 +71,7 @@ describe("reducer", () => {
   test("updates queue metadata after setting concurrency", () => {
     const currentQueueInfo = createQueueInfo(2);
     const updatedQueueInfo = createQueueInfo(8);
+
     const state = {
       ...createInitialState(true),
       queues: [currentQueueInfo],
@@ -99,6 +100,7 @@ describe("reducer", () => {
     updatedQueueInfo.counts.completed = 2;
     const result = createJobsPage(1);
     result.total = 2;
+
     const state = {
       ...createInitialState(true),
       queues: [currentQueueInfo],

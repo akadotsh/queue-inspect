@@ -8,8 +8,23 @@ import {
 } from "bullmq";
 
 export type QueueRef = {
+  backend: "bullmq";
   name: string;
   prefix: string;
+};
+
+export type RabbitQueueInfo = {
+  backend: "rabbitmq";
+  name: string;
+  vhost: string;
+  state: string;
+  durable: boolean;
+  consumers: number;
+  counts: {
+    total: number;
+    ready: number;
+    unacknowledged: number;
+  };
 };
 
 export const queueJobStatuses = [
@@ -24,7 +39,9 @@ export const queueJobStatuses = [
 ] as const satisfies readonly JobType[];
 
 export type QueueJobStatus = (typeof queueJobStatuses)[number];
+
 export type RetryableJobState = "failed" | "completed";
+
 export type CleanableJobStatus =
   | "completed"
   | "failed"
@@ -36,6 +53,12 @@ export type JobCounts = QueueRef & {
   meta: QueueMeta;
   counts: Record<QueueJobStatus, number>;
 };
+
+export type QueueInfo = JobCounts | RabbitQueueInfo;
+
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+type JsonObject = { [key: string]: JsonValue };
 
 export type QueueJobSummary = {
   id: string;
@@ -104,7 +127,9 @@ class RedisConnection {
       prefix: queueRef.prefix,
       skipMetasUpdate: true,
     });
+
     this.queues.set(key, queue);
+
     return queue;
   }
 
@@ -122,12 +147,14 @@ class RedisConnection {
     const currentKeys = new Set(
       queueRefs.map((queueRef) => this.getQueueKey(queueRef)),
     );
+
     const staleQueues = [...this.queues.entries()].filter(
       ([key]) => !currentKeys.has(key),
     );
 
     const queuesToClose = staleQueues.map(([key, queue]) => {
       this.queues.delete(key);
+
       return queue;
     });
 
@@ -138,6 +165,7 @@ class RedisConnection {
     if (this.connection) await this.disconnect();
 
     const rawClient = new RedisClient(url);
+
     const connection = createBunRedisClient(rawClient, {
       lazyConnect: true,
     });
@@ -160,6 +188,7 @@ class RedisConnection {
       this.connection = null;
       this.isConnected = false;
     }
+
     console.log("Disconnected");
   }
 
@@ -185,7 +214,11 @@ class RedisConnection {
         if (match?.[1] && match[2]) {
           const prefix = match[1];
           const name = match[2];
-          queues.set(`${prefix}:${name}`, { prefix, name });
+          queues.set(`${prefix}:${name}`, {
+            backend: "bullmq",
+            prefix,
+            name,
+          });
         }
       }
     } while (cursor !== "0");
@@ -214,9 +247,16 @@ class RedisConnection {
       ...queueJobStatuses,
     );
 
-    return Object.fromEntries(
-      queueJobStatuses.map((status) => [status, counts[status] ?? 0]),
-    ) as Record<QueueJobStatus, number>;
+    return {
+      completed: counts.completed ?? 0,
+      failed: counts.failed ?? 0,
+      delayed: counts.delayed ?? 0,
+      active: counts.active ?? 0,
+      wait: counts.wait ?? 0,
+      "waiting-children": counts["waiting-children"] ?? 0,
+      prioritized: counts.prioritized ?? 0,
+      repeat: counts.repeat ?? 0,
+    } satisfies Record<QueueJobStatus, number>;
   }
 
   async getQueueInfo(queueRef: QueueRef): Promise<JobCounts> {
@@ -224,6 +264,7 @@ class RedisConnection {
       this.getQueueMeta(queueRef),
       this.getQueueJobCounts(queueRef),
     ]);
+
     return { ...queueRef, meta, counts };
   }
 
@@ -259,6 +300,7 @@ class RedisConnection {
 
       for (const job of batch) {
         const id = job.id ?? "(no id)";
+
         const matches =
           id.toLowerCase().includes(normalizedQuery) ||
           job.name.toLowerCase().includes(normalizedQuery);
@@ -317,6 +359,7 @@ class RedisConnection {
     pageEnd: number,
   ) {
     let statusStart = 0;
+
     const jobsByStatus = await Promise.all(
       statuses.map(async (status) => {
         const statusCount = counts[status] ?? 0;
@@ -327,6 +370,7 @@ class RedisConnection {
         if (start > end) return [];
 
         const jobs = await queue.getJobs([status], start, end, true);
+
         return jobs.map(
           (job): QueueJobSummary => ({
             id: job.id ?? "(no id)",
@@ -356,14 +400,18 @@ class RedisConnection {
     this.validateJobsPage(page, pageSize);
 
     const queue = this.getQueue(queueRef);
+
     const statuses: QueueJobStatus[] = status
       ? [status]
       : [...queueJobStatuses];
+
     const counts = await queue.getJobCounts(...statuses);
+
     const unfilteredTotal = statuses.reduce(
       (sum, currentStatus) => sum + (counts[currentStatus] ?? 0),
       0,
     );
+
     const pageStart = (page - 1) * pageSize;
     const pageEnd = pageStart + pageSize;
     const query = searchQuery.trim();
@@ -470,7 +518,7 @@ class RedisConnection {
     } satisfies QueueJobDetails;
   }
 
-  async addQueueJob(queueRef: QueueRef, name: string, data: unknown) {
+  async addQueueJob<Data>(queueRef: QueueRef, name: string, data: Data) {
     const job = await this.getQueue(queueRef).add(name, data);
 
     return {
@@ -544,3 +592,191 @@ class RedisConnection {
 }
 
 export const redisConnection = new RedisConnection();
+
+function isJsonObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: JsonValue | undefined): value is string {
+  return typeof value === "string";
+}
+
+function isFiniteNumber(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function rabbitQueueInfo(value: JsonValue): RabbitQueueInfo {
+  if (!isJsonObject(value)) {
+    throw new Error("RabbitMQ returned an invalid queue.");
+  }
+
+  const name = value.name;
+  const vhost = value.vhost;
+
+  if (!isString(name) || !isString(vhost)) {
+    throw new Error("RabbitMQ returned an invalid queue.");
+  }
+
+  const count = (field: string) => {
+    const countValue = value[field];
+
+    return isFiniteNumber(countValue) ? countValue : 0;
+  };
+
+  return {
+    backend: "rabbitmq",
+    name,
+    vhost,
+    state: isString(value.state) ? value.state : "unknown",
+    durable: value.durable === true,
+    consumers: count("consumers"),
+    counts: {
+      total: count("messages"),
+      ready: count("messages_ready"),
+      unacknowledged: count("messages_unacknowledged"),
+    },
+  };
+}
+
+export class RabbitConnection {
+  isConnected = false;
+  private baseUrl: URL | null = null;
+  private authorization: string | null = null;
+
+  constructor(private fetcher: typeof fetch = fetch) {}
+
+  private async request(path: string): Promise<JsonValue> {
+    if (!this.baseUrl) throw new Error("Connect to RabbitMQ first.");
+
+    const basePath = this.baseUrl.pathname.replace(/\/$/, "");
+    const url = new URL(`${basePath}/api/${path}`, this.baseUrl);
+
+    const response = await this.fetcher(url, {
+      headers: this.authorization
+        ? { Authorization: this.authorization }
+        : undefined,
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `RabbitMQ API returned ${response.status} ${response.statusText}.`,
+      );
+    }
+
+    return response.json();
+  }
+
+  async connect(value: string) {
+    const url = new URL(value);
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new Error(
+        "RabbitMQ Management URLs must start with http:// or https://",
+      );
+    }
+
+    this.authorization =
+      url.username || url.password
+        ? `Basic ${Buffer.from(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`).toString("base64")}`
+        : null;
+    url.username = "";
+    url.password = "";
+    this.baseUrl = url;
+
+    try {
+      await this.request("overview");
+      this.isConnected = true;
+    } catch (error) {
+      this.baseUrl = null;
+      this.authorization = null;
+      throw error;
+    }
+  }
+
+  async disconnect() {
+    this.baseUrl = null;
+    this.authorization = null;
+    this.isConnected = false;
+  }
+
+  async getQueues(): Promise<RabbitQueueInfo[]> {
+    const queues: JsonValue[] = [];
+    let page = 1;
+    let pageCount = 1;
+
+    do {
+      const result = await this.request(
+        `queues?page=${page}&page_size=500&pagination=true&disable_stats=true&enable_queue_totals=true`,
+      );
+
+      if (Array.isArray(result)) {
+        queues.push(...result);
+        break;
+      }
+
+      if (!isJsonObject(result) || !Array.isArray(result.items)) {
+        throw new Error("RabbitMQ returned an invalid queue list.");
+      }
+
+      queues.push(...result.items);
+      const queuePageCount = result.page_count;
+      pageCount =
+        isFiniteNumber(queuePageCount) &&
+        Number.isInteger(queuePageCount) &&
+        queuePageCount >= page
+          ? queuePageCount
+          : page;
+      page += 1;
+    } while (page <= pageCount);
+
+    return queues
+      .map(rabbitQueueInfo)
+      .sort(
+        (left, right) =>
+          left.vhost.localeCompare(right.vhost) ||
+          left.name.localeCompare(right.name),
+      );
+  }
+}
+
+const rabbitConnection = new RabbitConnection();
+
+class QueueConnection {
+  private active: RedisConnection | RabbitConnection | null = null;
+
+  get isConnected() {
+    return this.active?.isConnected ?? false;
+  }
+
+  async connect(url: string) {
+    const next =
+      url.startsWith("redis://") || url.startsWith("rediss://")
+        ? redisConnection
+        : url.startsWith("http://") || url.startsWith("https://")
+          ? rabbitConnection
+          : null;
+
+    if (!next) {
+      throw new Error(
+        "Use a redis:// URL for BullMQ or an http(s):// Management URL for RabbitMQ.",
+      );
+    }
+
+    await this.active?.disconnect();
+    await next.connect(url);
+    this.active = next;
+  }
+
+  async disconnect() {
+    await this.active?.disconnect();
+    this.active = null;
+  }
+
+  async getQueues(): Promise<QueueInfo[]> {
+    if (!this.active) throw new Error("Connect to a queue backend first.");
+
+    return this.active.getQueues();
+  }
+}
+
+export const queueConnection = new QueueConnection();

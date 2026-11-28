@@ -20,5 +20,11 @@
         }
       }
     }
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!tools/oxlint/anti-slop"
+    ]
   }
 }
